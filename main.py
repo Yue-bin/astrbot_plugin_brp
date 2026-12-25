@@ -364,10 +364,11 @@ class BRPPlugin(Star):
         AstrBot ProcessStage 是否真正调用 LLM 由 ``not event._has_send_oper and
         event.is_at_or_wake_command and not event.call_llm`` 且存在可用 chat
         provider 决定。调用方已按 ``is_at_or_wake_command and not call_llm``
-        计算 ``woken``（近似唤醒条件）；这里只再检查 ``provider_settings.enable``
-        与当前会话是否有可用 provider。检查本身失败时回退为“可用”，由
-        ProcessStage 最终决定；GRACE_ACK 若最终没有产生结果则不 commit，
-        对端重试会再次进入策略判断。
+        计算 ``woken``（近似唤醒条件）；这里再检查 ``provider_settings.enable``、
+        会话级 LLM 开关（AstrBot SessionServiceManager）与当前会话是否有可用
+        provider。运行时请求报错/空回复无法在请求前预知；检查本身失败时回退为
+        “可用”，由 ProcessStage 最终决定；GRACE_ACK 若最终没有产生结果则不
+        commit，对端重试会再次进入策略判断，TTL 兜底。
         """
 
         try:
@@ -384,6 +385,20 @@ class BRPPlugin(Star):
                 "BRP 读取 provider_settings.enable 失败，按 LLM 可用处理",
                 exc_info=True,
             )
+        # 会话级 LLM 开关：AstrBot ProcessStage 会跳过该会话的默认 LLM。
+        try:
+            from astrbot.core.star.session_llm_manager import SessionServiceManager
+        except Exception:
+            SessionServiceManager = None  # type: ignore[assignment]
+        if SessionServiceManager is not None:
+            try:
+                if not await SessionServiceManager.should_process_llm_request(event):
+                    return False
+            except Exception:
+                logger.warning(
+                    "BRP 检查会话级 LLM 开关失败，按 LLM 可用处理",
+                    exc_info=True,
+                )
         try:
             getter = getattr(self.context, "get_using_provider_async", None)
             if callable(getter):
@@ -1004,17 +1019,13 @@ class BRPPlugin(Star):
                     )
                     return
                 logger.warning(
-                    "BRP commit_outgoing 未生效（状态/epoch 已变化）: self=%s group=%s peer=%s role=%s",
+                    "BRP commit_outgoing 未生效（状态/epoch 已变化）: self=%s group=%s peer=%s role=%s；"
+                    "不将旧计划计入新纪元",
                     self_id,
                     group_id,
                     peer_id,
                     getattr(role, "value", role),
                 )
-                if visible:
-                    try:
-                        core.note_auto_reply(group_id, peer_id, now)
-                    except Exception:
-                        logger.exception("BRP commit 失败后回退 note_auto_reply 异常")
                 return
 
             if not sent:

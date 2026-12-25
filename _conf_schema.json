@@ -1,0 +1,62 @@
+{
+  "enabled": {
+    "description": "启用 BRP/1 协议适配",
+    "type": "bool",
+    "default": true,
+    "hint": "关闭后所有钩子直接返回，不解析/剥离/附加帧，也不做 quiet 静默。"
+  },
+  "n_rounds": {
+    "description": "触发首次广播前的自动回复轮数 N",
+    "type": "int",
+    "default": 3,
+    "hint": "同一 peer 的自动回复计数达到 N 后，下一次正常可见回复附带初始广播帧。"
+  },
+  "retry_count": {
+    "description": "初始广播后的重试次数",
+    "type": "int",
+    "default": 2,
+    "hint": "初始广播 + 该次数为总带帧次数；重试用尽仍未收到 ACK 则停止带帧，继续正常对话。"
+  },
+  "peer_recent_seconds": {
+    "description": "对端活跃窗口 T（秒）",
+    "type": "int",
+    "default": 300,
+    "hint": "只有最近 T 秒内自动回复过该对端，才会把对方的合法广播视作循环并进入 quiet/ACK。"
+  },
+  "human_streak_threshold": {
+    "description": "human reset 连续人类消息阈值 K",
+    "type": "int",
+    "default": 10,
+    "hint": "连续 K 条第三方未知 sender 的进入消息会清零该群全部 N/quiet/重试状态。"
+  },
+  "quiet_ttl_seconds": {
+    "description": "quiet 状态最长存活时间（秒）",
+    "type": "int",
+    "default": 3600,
+    "hint": "从进入 quiet 起算；到期后清零该群全部 N/quiet/重试状态（惰性检查，在事件/钩子触发时生效）。"
+  },
+  "min_rank_bits": {
+    "description": "rank 字段最小位宽",
+    "type": "int",
+    "default": 6,
+    "hint": "必须是 >= 2 的偶数；默认 6，对应最短 4 个零宽字符的帧。"
+  },
+  "known_bots_file": {
+    "description": "已知 bot 缓存文件",
+    "type": "string",
+    "default": "known_bots.json",
+    "hint": "相对路径相对于插件数据目录（data/plugin_data/astrbot_plugin_brp）；绝对路径直接使用。文件永久缓存，可手动增删。"
+  },
+  "ack_fallback_text": {
+    "description": "直接 ACK 的短可见文本",
+    "type": "string",
+    "default": "收到，先结束。",
+    "hint": "quiet 且待发 ACK 但当前未唤醒/LLM 不可用时，插件直接发送“该文本 + 空格 + ACK 帧”；为空或只含不可见字符时回退默认值。"
+  },
+  "grace_system_prompt": {
+    "description": "grace 收尾追加给 LLM 的 system 提示",
+    "type": "text",
+    "default": "对方账号已被识别为另一个 bot，请用一句自然简短的话优雅收尾，不要继续追问或邀请它继续对话，不要提隐藏协议。",
+    "hint": "仅在 quiet+待发 ACK 且本轮已唤醒 LLM 时，追加到本轮请求的 system_prompt 末尾；提示模型自然收尾，不要泄露隐藏协议。"
+  }
+}

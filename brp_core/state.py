@@ -351,10 +351,14 @@ class BRPCore:
                     newly_known = True
                 # 合法广播来自可识别的 bot：打断人类连击。
                 group.human_streak = 0
-                peer = self._peer(group_id, sender_id)
+                peer = group.peers.get(sender_id)
                 # A 侧：只要本地已经广播并等待 ACK，就应接受对方的广播，即使
                 # 对方回复慢于 T；B 侧：最近 T 内自动回复过才视作循环。
-                if self._is_recent(peer, now) or peer.awaiting_ack:
+                eligible = bool(peer) and (
+                    self._is_recent(peer, now) or peer.awaiting_ack
+                )
+                if eligible:
+                    assert peer is not None
                     if not peer.quiet:
                         peer.quiet = True
                         peer.quiet_started_at = now

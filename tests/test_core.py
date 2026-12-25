@@ -172,6 +172,17 @@ class AckFlowTests(unittest.TestCase):
         self.assertFalse(a.is_awaiting_ack(GROUP, "B"))
         self.assertIsNone(a.outgoing_intent(GROUP, "B", 114))
 
+    def test_ineligible_broadcast_does_not_create_peer_state(self):
+        # B 既未最近回复过 A，也未处于 awaiting_ack：仅记录 known-bot，
+        # 不创建/改变 peer 状态（与规范 §8.4 一致）。
+        core, _ = make_core("B")
+        roster = Roster(["A", "B"])
+        result = core.handle_incoming(GROUP, "A", encode_message("hi", 0), roster, 10.0)
+        self.assertIsNotNone(result.frame)
+        self.assertTrue(result.known_bot)
+        self.assertFalse(result.quiet)
+        self.assertEqual(core.peer_snapshot(GROUP, "A"), {})
+
     def test_non_recent_peer_only_recorded_no_quiet_no_ack(self):
         b, hook = make_core("B")
         roster = Roster(["A", "B"])

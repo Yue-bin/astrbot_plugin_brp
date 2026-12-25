@@ -48,6 +48,12 @@ class CodecFrameTests(unittest.TestCase):
         # rank+1 = 63 => 111111；01 11 11 11 => ZWNJ WJ WJ WJ
         self.assertEqual(encode_frame(62), "\u200c\u2060\u2060\u2060")
 
+    def test_min_rank_bits_must_be_even(self):
+        with self.assertRaises(ValueError):
+            rank_bits_for_rank(0, min_rank_bits=5)
+        with self.assertRaises(ValueError):
+            encode_frame(0, min_rank_bits=7)
+
     def test_rank_63_literal_frame(self):
         # R = 8；rank+1 = 64 => 01000000；01 01 00 00 00
         self.assertEqual(

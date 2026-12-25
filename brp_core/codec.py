@@ -53,8 +53,10 @@ def rank_bits_for_rank(rank: int, min_rank_bits: int = MIN_RANK_BITS) -> int:
 
     if isinstance(rank, bool) or not isinstance(rank, int) or rank < 0:
         raise ValueError("rank 必须是非负整数")
-    if isinstance(min_rank_bits, bool) or not isinstance(min_rank_bits, int) or min_rank_bits < 2:
-        raise ValueError("min_rank_bits 必须是 >= 2 的整数")
+    if isinstance(min_rank_bits, bool) or not isinstance(min_rank_bits, int):
+        raise ValueError("min_rank_bits 必须是 >= 2 的偶数")
+    if min_rank_bits < 2 or min_rank_bits % 2:
+        raise ValueError("min_rank_bits 必须是 >= 2 的偶数")
     return _even_ceil(max(min_rank_bits, (rank + 1).bit_length()))
 
 

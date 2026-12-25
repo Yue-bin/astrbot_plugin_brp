@@ -408,6 +408,26 @@ class QuietLifecycleTests(unittest.TestCase):
         self.assertFalse(core.pending_ack(GROUP, "B"))
         self.assertFalse(core.pending_ack(GROUP, "C"))
 
+    def test_quiet_hook_exception_does_not_break_core_state(self):
+        events = []
+
+        def raising_hook(transition):
+            events.append((transition.active, transition.reason))
+            raise RuntimeError("hook boom")
+
+        core = BRPCore("A", quiet_hook=raising_hook)
+        roster = Roster(["A", "B"])
+        core.note_auto_reply(GROUP, "B", 100)
+        result = core.handle_incoming(GROUP, "B", encode_message("hi", 1), roster, 110)
+        self.assertTrue(result.quiet)
+        self.assertTrue(core.is_quiet(GROUP, "B"))
+        self.assertEqual(events, [(True, "peer_broadcast")])
+
+        transitions = core.tick(110 + 3600)
+        self.assertEqual([(t.active, t.reason) for t in transitions], [(False, "ttl")])
+        self.assertFalse(core.is_quiet(GROUP, "B"))
+        self.assertEqual(events, [(True, "peer_broadcast"), (False, "ttl")])
+
     def test_known_bot_cache_management(self):
         core, _ = make_core("A")
         core.set_known_bots(["X", "Y"])

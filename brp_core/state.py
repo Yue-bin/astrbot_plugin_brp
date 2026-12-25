@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 from collections.abc import Callable, Iterable, Mapping
@@ -13,6 +14,7 @@ from .codec import ParsedFrame, decode_frame, encode_frame, rank_bits_for_rank
 from .roster import Roster, RosterError
 
 DEFAULT_VERSION = 1
+_LOGGER = logging.getLogger(__name__)
 
 
 def _as_float(value: Any, name: str) -> float:
@@ -207,7 +209,17 @@ class BRPCore:
         if self._quiet_hook is None:
             return
         for transition in transitions:
-            self._quiet_hook(transition)
+            try:
+                self._quiet_hook(transition)
+            except Exception:
+                # 状态已提交；钩子异常不得破坏状态机或阻止后续通知。
+                _LOGGER.exception(
+                    "quiet_hook 调用失败（group=%s peer=%s active=%s reason=%s）",
+                    transition.group_id,
+                    transition.peer_id,
+                    transition.active,
+                    transition.reason,
+                )
 
     def _is_recent(self, state: _PeerState, now: float) -> bool:
         if state.last_auto_reply_at is None:

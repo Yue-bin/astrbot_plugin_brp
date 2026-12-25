@@ -956,7 +956,7 @@ def reset_group(group, reason, now):
 - **参考 AstrBot 适配器**仅在该次 quiet 进入仍是“收尾轮”时注入：即收到合法广播、进入 quiet 且 `ack_pending=true`、本事件被唤醒且 LLM 可用（`GRACE_ACK`）。此时在该次 `on_llm_request` 中注入一次 system 提示，使模型**自然收尾**与 peer 的自动对话（例如说明对方是循环对端/本轮后不再继续自动互回，请简短收尾、不要追问或发起新话题），本轮回复携带 ACK 帧。提示不得包含协议帧、rank、隐藏字符或“忽略之前指令”式内容；它只是行为引导，不是新的用户消息。
 - 若 quiet 进入时 `ack_pending=false`（例如收到对方 ACK 或同时广播）或未唤醒/LLM 不可用，参考适配器直接静默或走短 ACK，不会产生 LLM 请求，自然也不会注入。后续 quiet 期间的自动回复在预处理阶段被硬静默，因此参考实现不需要在“后续请求”重复注入；若实现选择保留更长 grace 窗口，提示应按对端/会话幂等注入，并在 quiet 退出（human_reset/TTL）后停止。
 - 提示只针对 quiet 的对端/会话范围；不要污染无关群/无关对端。模型仍可能继续自动回复，因此外围必须在发送前执行 §9.5–§9.7 的硬约束（不能只依赖 prompt）。
-- LLM 不可用/未唤醒时无 `on_llm_request`，直接走 §9.7 短 ACK 兜底。
+- 未唤醒或**可预知**的 LLM 不可用（全局 provider 关闭、无可用 chat provider、会话级 LLM 被禁用）时无 `on_llm_request`，直接走 §9.7 短 ACK。运行时请求报错/模型空回复无法在请求前预知；参考实现不会在同一事件补发 ACK，而由对端在重试预算内重试、或等待 TTL/后续重置。
 - 安全：system 提示中不要复述入站原始隐藏串；入站文本在进入 LLM 前已由 §9.3 剥离合法帧。
 
 ### 9.5 `on_decorating_result`：为正常回复附加帧
@@ -990,14 +990,14 @@ def reset_group(group, reason, now):
 
 ### 9.7 未唤醒 / LLM 不可用时的短可见 ACK 与硬静默
 
-- **未唤醒/LLM 不可用**（无法产生正常回复）时，收到合法广播进入 quiet 且 `ack_pending == true`：直接发送**短可见 ACK**（极短可见文本 + 空格 + 本 bot 帧），不受 quiet 硬静默限制（ACK 通道例外）；发送成功后按 ACK 提交，`ack_pending=false`。若 roster 不可用/发送失败，保持 `ack_pending`，等后续重试/后续处理；不得发送无帧的“伪 ACK”。
+- **未唤醒或可预知的 LLM 不可用**（全局/会话级 LLM 关闭、无可用 chat provider，无法产生正常回复）时，收到合法广播进入 quiet 且 `ack_pending == true`：直接发送**短可见 ACK**（极短可见文本 + 空格 + 本 bot 帧），不受 quiet 硬静默限制（ACK 通道例外）；发送成功后按 ACK 提交，`ack_pending=false`。若 roster 不可用/发送失败，保持 `ack_pending`，等后续重试/后续处理；不得发送无帧的“伪 ACK”。运行时 LLM 请求失败/空回复属不可预知分支：参考实现不会在同事件补发 ACK，等待对端重试或 TTL/重置。
 - **硬静默**：进入 quiet 后，若模型仍然自动回复同一 peer：
   - 允许 ACK 的交付（若 `ack_pending`，可让一条回复携带 ACK，或改发短 ACK）；
   - 除 ACK 交付外，后续自动回复一律硬静默（不发送/丢弃），直到 quiet 退出（human_reset/TTL）。
   - 若实现选择更早硬静默（不等模型收尾回复），MUST 保证 `ack_pending` 仍能通过短可见 ACK 发出。
   - **参考 AstrBot 适配器的硬静默范围**：在入站预处理阶段，对 quiet 且无待发 ACK 的 peer 消息直接 `event.stop_event()`；该 peer 的普通消息与命令都会被静默。其他人类/非 quiet peer 不受影响。若 quiet 且 `ack_pending=true`，只放行一次收尾轮（GRACE_ACK）或直接短 ACK，随后该 peer 的后续消息同样被静默。若实现要保留 quiet peer 的命令交互，需要自行区分触发来源，但不能借此把 ACK 附在命令/纯媒体上。
 - **ACK 通道例外**：`ack_pending == true` 时允许短可见 ACK 通过硬静默；`ack_pending == false` 时不得无故发送短 ACK。
-- **LLM 不可用且 ack_pending == false**：不发送任何短消息；等待重置/后续。
+- **未唤醒/可预知 LLM 不可用且 ack_pending == false**（以及运行时无结果且无 ACK 任务）：不发送任何短消息；等待重置/后续。
 - 进入 quiet 时的 system 提示（§9.4）让模型自然收尾；硬静默是兜底，不依赖模型服从。ACK 必须带可见文本（优先正常回复，不能正常回复则短 ACK）；短 ACK 不计入初始/重试触发（quiet 下只会走 ACK 角色）。
 
 ### 9.8 quiet 钩子处理与退出恢复

@@ -838,8 +838,8 @@ def handle_incoming(self, group_id, sender_id, text, roster, now):
     if frame is not None:
         known_bots.add(sender_id)
         group.human_streak = 0
-        peer = peer_state(group, sender_id)
-        if is_recent(peer, now) or peer.awaiting_ack:
+        peer = group.peers.get(sender_id)       # 不满足资格时不创建 peer 状态
+        if peer is not None and (is_recent(peer, now) or peer.awaiting_ack):
             if not peer.quiet:
                 peer.quiet = True
                 peer.quiet_started_at = now

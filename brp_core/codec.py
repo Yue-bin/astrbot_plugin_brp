@@ -117,6 +117,24 @@ def encode_message(
     return visible_text + DELIMITER + encode_frame(rank, version=version, min_rank_bits=min_rank_bits)
 
 
+def _candidate_parts(text: str) -> tuple[str, str] | None:
+    """拆出候选帧的 ``(可见正文, 零宽 run)``；不依赖 rank/长度。"""
+
+    if not isinstance(text, str) or not text:
+        return None
+    index = len(text)
+    while index > 0 and text[index - 1] in _SYMBOL_TO_VALUE:
+        index -= 1
+    if index == len(text):
+        return None
+    if index == 0 or text[index - 1] != DELIMITER:
+        return None
+    prefix = text[: index - 1]
+    if not has_visible_text(prefix):
+        return None
+    return prefix, text[index:]
+
+
 def has_frame_candidate(text: str) -> bool:
     """判断文本是否具备 BRP 候选帧的结构前提。
 
@@ -124,16 +142,7 @@ def has_frame_candidate(text: str) -> bool:
     U+0020，且空格前有可见正文。用于决定是否需要拉取 roster 做完整验证。
     """
 
-    if not isinstance(text, str) or not text:
-        return False
-    index = len(text)
-    while index > 0 and text[index - 1] in _SYMBOL_TO_VALUE:
-        index -= 1
-    if index == len(text):
-        return False
-    if index == 0 or text[index - 1] != DELIMITER:
-        return False
-    return has_visible_text(text[: index - 1])
+    return _candidate_parts(text) is not None
 
 
 def decode_frame(
@@ -157,18 +166,10 @@ def decode_frame(
     if isinstance(version, bool) or not isinstance(version, int) or not 0 <= version <= 3:
         return None
 
-    index = len(text)
-    while index > 0 and text[index - 1] in _SYMBOL_TO_VALUE:
-        index -= 1
-    if index == len(text):
+    parts = _candidate_parts(text)
+    if parts is None:
         return None
-    if index == 0 or text[index - 1] != DELIMITER:
-        return None
-    prefix = text[: index - 1]
-    if not has_visible_text(prefix):
-        return None
-
-    hidden = text[index:]
+    prefix, hidden = parts
     width = rank_bits_for_rank(sender_rank, min_rank_bits)
     expected_chars = (2 + width) // 2
     if len(hidden) != expected_chars:

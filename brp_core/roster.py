@@ -55,11 +55,3 @@ class Roster:
             raise RosterError(f"成员 {member_id!r} 不在当前群名单中")
         return rank
 
-    def copy(self) -> "Roster":
-        return Roster(self._members)
-
-
-def sort_member_ids(member_ids: Iterable[str | int]) -> tuple[str, ...]:
-    """返回稳定的成员 ID 排序结果（供展示/测试）。"""
-
-    return Roster(member_ids).members

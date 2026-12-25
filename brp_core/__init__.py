@@ -13,7 +13,7 @@ from .codec import (
     has_visible_text,
     rank_bits_for_rank,
 )
-from .roster import Roster, RosterError, sort_member_ids
+from .roster import Roster, RosterError
 from .state import (
     BRPConfig,
     BRPCore,
@@ -43,5 +43,4 @@ __all__ = [
     "has_frame_candidate",
     "has_visible_text",
     "rank_bits_for_rank",
-    "sort_member_ids",
 ]

@@ -32,7 +32,6 @@
 from __future__ import annotations
 
 import time
-from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -122,10 +121,6 @@ class BRPPlugin(Star):
 
         # 多 aiocqhttp 账号时按 self_id 隔离协议状态；单账号即一个 core。
         self._cores: dict[str, BRPCore] = {}
-        self._last_quiet_transition: QuietTransition | None = None
-        self.quiet_transitions: deque[QuietTransition] = deque(
-            maxlen=_QUIET_TRANSITION_HISTORY,
-        )
         self.known_bot_store: KnownBotStore | None = None
         self.store_path: Path | None = None
         if self.enabled:
@@ -209,11 +204,6 @@ class BRPPlugin(Star):
         """core 的单一 quiet 钩子：只记录/日志，不吞消息、不做 I/O，且绝不抛异常。"""
 
         try:
-            self._last_quiet_transition = transition
-            try:
-                self.quiet_transitions.append(transition)
-            except Exception:
-                pass
             if transition.active:
                 logger.info(
                     "BRP quiet 进入: self=%s group=%s peer=%s reason=%s ack_pending=%s",
@@ -266,6 +256,15 @@ class BRPPlugin(Star):
         logger.info("BRP core 已初始化: self=%s known_bots=%d", value, len(known))
         return core
 
+    def _broadcast_known_bots(self, bots: list[str]) -> None:
+        """把 known-bots 快照同步到所有已创建的 core。"""
+
+        for core in list(self._cores.values()):
+            try:
+                core.set_known_bots(bots)
+            except Exception:
+                logger.exception("BRP 同步 known-bots 到 core 失败")
+
     def _sync_known_bots(self) -> None:
         """每次处理入站前检查 known-bots 文件 mtime；变化则重载并同步所有 core。"""
 
@@ -281,11 +280,7 @@ class BRPPlugin(Star):
             return
         bots = store.list()
         logger.info("BRP known-bots 文件已变化，重载 %d 个已知 bot", len(bots))
-        for core in list(self._cores.values()):
-            try:
-                core.set_known_bots(bots)
-            except Exception:
-                logger.exception("BRP 同步 known-bots 到 core 失败")
+        self._broadcast_known_bots(bots)
 
     def _persist_known_bot(self, bot_id: str) -> None:
         """core 报告 newly_known 时写入/保存 known-bots，并同步所有 core。"""
@@ -298,12 +293,7 @@ class BRPPlugin(Star):
             if added or store.dirty:
                 if not store.save():
                     logger.error("BRP 保存新已知 bot 失败：%s", bot_id)
-            bots = store.list()
-            for core in list(self._cores.values()):
-                try:
-                    core.set_known_bots(bots)
-                except Exception:
-                    logger.exception("BRP 同步 known-bots 到 core 失败")
+            self._broadcast_known_bots(store.list())
         except Exception:
             logger.exception("BRP 持久化已知 bot 失败：%s", bot_id)
 

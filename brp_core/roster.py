@@ -54,4 +54,3 @@ class Roster:
         if rank is None:
             raise RosterError(f"成员 {member_id!r} 不在当前群名单中")
         return rank
-

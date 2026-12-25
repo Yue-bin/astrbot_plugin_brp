@@ -61,7 +61,7 @@ class BroadcastTriggerTests(unittest.TestCase):
         roster = Roster(["A", "B"])
         now = 1000.0
 
-        # First N auto replies are normal; the next one carries the initial frame.
+        # 前 N 条自动回复不带帧；下一条携带初始广播。
         for i in range(3):
             self.assertIsNone(core.outgoing_intent(GROUP, "B", now + i))
             core.note_auto_reply(GROUP, "B", now + i)
@@ -77,7 +77,7 @@ class BroadcastTriggerTests(unittest.TestCase):
         self.assertEqual(core.auto_reply_count(GROUP, "B"), 4)
         self.assertTrue(core.is_awaiting_ack(GROUP, "B"))
 
-        # Subsequent normal replies carry retry 1 and retry 2 (configured 2).
+        # 后续正常回复依次携带重试 1 与重试 2（配置为 2）。
         self.assertEqual(core.outgoing_intent(GROUP, "B", now + 4), OutgoingRole.RETRY)
         retry1 = core.plan_outgoing(GROUP, "B", now + 4, roster)
         assert retry1 is not None
@@ -91,11 +91,11 @@ class BroadcastTriggerTests(unittest.TestCase):
         core.commit_outgoing(retry2, now + 5)
         self.assertEqual(core.broadcast_attempts(GROUP, "B"), 3)
 
-        # Retry budget exhausted: keep chatting normally, stop carrying frames.
+        # 重试预算用尽：继续正常聊天，不再带帧。
         self.assertIsNone(core.outgoing_intent(GROUP, "B", now + 6))
         core.note_auto_reply(GROUP, "B", now + 6)
         self.assertIsNone(core.outgoing_intent(GROUP, "B", now + 7))
-        # No quiet/hook happened because no ACK arrived.
+        # 未收到 ACK，因此没有 quiet/钩子事件。
         self.assertEqual(hook.events, [])
 
     def test_no_frame_without_visible_text(self):
@@ -105,7 +105,7 @@ class BroadcastTriggerTests(unittest.TestCase):
             core.note_auto_reply(GROUP, "B", i)
         self.assertEqual(core.outgoing_intent(GROUP, "B", 5), OutgoingRole.INITIAL)
         self.assertIsNone(core.plan_outgoing(GROUP, "B", 5, roster, has_visible_text=False))
-        # Nothing committed: next visible reply still triggers the initial.
+        # 未提交任何状态：下一次可见回复仍会触发初始广播。
         self.assertEqual(core.outgoing_intent(GROUP, "B", 6), OutgoingRole.INITIAL)
         plan = core.plan_outgoing(GROUP, "B", 6, roster, has_visible_text=True)
         self.assertIsNotNone(plan)
@@ -134,7 +134,7 @@ class AckFlowTests(unittest.TestCase):
         b, b_hook = make_core("B")
         roster = Roster(["A", "B"])
 
-        # A replies to B three times; B replied to A recently.
+        # A 回复 B 三次；B 最近也回复过 A。
         for i in range(3):
             a.note_auto_reply(GROUP, "B", 100 + i)
         b.note_auto_reply(GROUP, "A", 101)
@@ -143,7 +143,7 @@ class AckFlowTests(unittest.TestCase):
         a.commit_outgoing(initial, 110)
         a_text = encode_message("还在吗", 0)
 
-        # B validates A's broadcast, enters quiet and must ACK.
+        # B 验证 A 的广播，进入 quiet 并必须回 ACK。
         b_in = b.handle_incoming(GROUP, "A", a_text, roster, 111)
         self.assertIsNotNone(b_in.frame)
         self.assertEqual(b_in.cleaned_text, "还在吗")
@@ -163,7 +163,7 @@ class AckFlowTests(unittest.TestCase):
         self.assertIsNone(b.outgoing_intent(GROUP, "A", 113))
         ack_text = encode_message("收到", 1)
 
-        # A receives B's ACK/broadcast and enters quiet without needing to ACK.
+        # A 收到 B 的 ACK/广播，进入 quiet 且无需再回 ACK。
         a_in = a.handle_incoming(GROUP, "B", ack_text, roster, 113)
         self.assertIsNotNone(a_in.frame)
         self.assertTrue(a_in.quiet)
@@ -207,7 +207,7 @@ class AckFlowTests(unittest.TestCase):
         initial = a.plan_outgoing(GROUP, "B", 110, roster)
         assert initial is not None
         a.commit_outgoing(initial, 110)
-        # 301s later, B's broadcast arrives; A is awaiting ack, not merely recent.
+        # 301 秒后 B 的广播到达；A 已广播并等待 ACK，不只是 recent。
         result = a.handle_incoming(GROUP, "B", encode_message("ack", 1), roster, 411)
         self.assertIsNotNone(result.frame)
         self.assertTrue(result.quiet)
@@ -215,7 +215,7 @@ class AckFlowTests(unittest.TestCase):
         self.assertEqual([(e.active, e.reason) for e in a_hook.events], [(True, "peer_broadcast")])
 
     def test_recent_window_exact_boundary(self):
-        # T=300s: 300s counts as recent, 301s does not.
+        # T=300 秒：300 秒算 recent，301 秒不算。
         core, hook = make_core("B")
         roster = Roster(["A", "B"])
         core.note_auto_reply(GROUP, "A", 100)
@@ -246,7 +246,7 @@ class AckFlowTests(unittest.TestCase):
             for i in range(3):
                 core.note_auto_reply(GROUP, peer, t + i)
             core.commit_outgoing(core.plan_outgoing(GROUP, peer, t + 4, roster), t + 4)
-        # Both already broadcast; each receives the other's frame.
+        # 双方都已广播；各自收到对方的帧。
         a_in = a.handle_incoming(GROUP, "B", encode_message("b", 1), roster, 20)
         b_in = b.handle_incoming(GROUP, "A", encode_message("a", 0), roster, 20)
         self.assertTrue(a_in.quiet and not a_in.ack_pending)
@@ -286,7 +286,7 @@ class HumanStreakAndKnownBotTests(unittest.TestCase):
         self._mark_known(core, roster)
         for i in range(6):
             core.handle_incoming(GROUP, "C", f"h{i}", roster, 100 + i)
-        # Other known bot (no frame) breaks the streak.
+        # 其他 known-bot（无帧）打断人类连击。
         result = core.handle_incoming(GROUP, "B", "beep", roster, 107)
         self.assertFalse(result.human_reset)
         self.assertTrue(result.known_bot)
@@ -301,7 +301,7 @@ class HumanStreakAndKnownBotTests(unittest.TestCase):
         for i in range(12):
             result = core.handle_incoming(GROUP, "A", f"my own reply {i}", roster, i)
             self.assertFalse(result.human_reset)
-        # An unknown human after own messages is still only streak 1.
+        # 自身消息之后，未知人类消息仍只算 1 连击。
         for i in range(9):
             result = core.handle_incoming(GROUP, "C", f"human {i}", roster, 100 + i)
             self.assertFalse(result.human_reset)
@@ -323,13 +323,13 @@ class QuietLifecycleTests(unittest.TestCase):
         core, hook = make_core("A")
         roster = Roster(["A", "B", "C"])
         core.note_auto_reply(GROUP, "B", 100)
-        # 9 human messages before quiet: not enough to reset.
+        # quiet 前 9 条人类消息：不足以触发重置。
         for i in range(9):
             result = core.handle_incoming(GROUP, "C", f"pre-{i}", roster, 101 + i)
             self.assertFalse(result.human_reset)
         self.assertFalse(core.is_quiet(GROUP, "B"))
-        # B's frame arrives while A has a recent auto reply; quiet starts at 110
-        # and the pre-existing human streak must be cleared.
+        # B 的帧到达时 A 最近自动回复过；quiet 于 110 开始，
+        # 进入 quiet 前的既有连击必须清零。
         result = core.handle_incoming(GROUP, "B", encode_message("hi", 1), roster, 110)
         self.assertTrue(result.quiet)
         self.assertTrue(result.ack_pending)
@@ -343,7 +343,7 @@ class QuietLifecycleTests(unittest.TestCase):
 
     def test_entering_quiet_clears_human_streak(self):
         core, hook, roster = self._quiet_core()
-        # Quiet entered at 110; nine human messages after it must not reset.
+        # 110 进入 quiet；其后的 9 条人类消息不应触发重置。
         for i in range(9):
             result = core.handle_incoming(GROUP, "C", f"h{i}", roster, 111 + i)
             self.assertFalse(result.human_reset)
@@ -355,7 +355,7 @@ class QuietLifecycleTests(unittest.TestCase):
     def test_ttl_exact_boundary_exits_quiet_and_clears_everything(self):
         core, hook, _ = self._quiet_core()
         self.assertEqual(hook.events[-1].active, True)
-        # Plan an ACK and commit it; still quiet.
+        # 规划并提交 ACK；仍然保持 quiet。
         roster = Roster(["A", "B", "C"])
         ack = core.plan_outgoing(GROUP, "B", 112, roster)
         assert ack is not None
@@ -377,7 +377,7 @@ class QuietLifecycleTests(unittest.TestCase):
         for i in range(9):
             result = core.handle_incoming(GROUP, "C", f"h{i}", roster, 120 + i)
             self.assertFalse(result.human_reset)
-        # Known bot message (no valid frame needed) breaks the human streak.
+        # known-bot 的普通消息（无需合法帧）打断人类连击。
         result = core.handle_incoming(GROUP, "B", "bot noise", roster, 130)
         self.assertFalse(result.human_reset)
         for i in range(9):
@@ -399,8 +399,8 @@ class QuietLifecycleTests(unittest.TestCase):
         self.assertTrue(c_in.quiet)
         self.assertTrue(core.is_quiet(GROUP, "B"))
         self.assertTrue(core.is_quiet(GROUP, "C"))
-        # B's quiet (started 110) expires at 3710; C's (started 120) would not
-        # expire until 3720, but the group rule clears all quiet.
+        # B 的 quiet（110 开始）于 3710 到期；C 的（120 开始）本应
+        # 到 3720 才到期，但组规则会清除所有 quiet。
         transitions = core.tick(110 + 3600)
         self.assertEqual([(t.peer_id, t.active, t.reason) for t in transitions], [("B", False, "ttl"), ("C", False, "ttl")])
         self.assertFalse(core.is_quiet(GROUP, "B"))
@@ -416,15 +416,15 @@ class QuietLifecycleTests(unittest.TestCase):
         core.remove_known_bot("X")
         self.assertTrue(core.is_known_bot("Z"))
         self.assertFalse(core.is_known_bot("X"))
-        # Self is not implicitly known.
+        # 自身不会隐式进入 known-bots。
         self.assertFalse(core.is_known_bot("A"))
 
     def test_cross_group_rank_reuse_is_not_guaranteed(self):
-        # Frame from group 1 rank 0 copied to group 2 where human is rank 0:
-        # same rank => accepted (documented boundary), not a guarantee.
+        # 群 1 中 rank 0 的帧复制到群 2，而该群人类恰好也是 rank 0：
+        # rank 相同时会被接受（已记录边界），但不保证。
         text = encode_message("hello", 0)
         self.assertIsNotNone(decode_frame(text, 0))
-        # If the recipient rank differs, it is rejected deterministically.
+        # 若接收方 rank 不同，则确定性拒绝。
         self.assertIsNone(decode_frame(text, 1))
 
 

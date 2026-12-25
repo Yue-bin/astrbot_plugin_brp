@@ -121,8 +121,8 @@ class VectorTests(unittest.TestCase):
         for vector in self.data["decode_reject_vectors"]:
             with self.subTest(vector=vector["id"]):
                 roster_ref = vector.get("roster_ref")
-                # Some reject vectors use an absent roster or sender not in the
-                # roster; our public decoder takes the sender rank or None.
+                # 部分拒绝向量使用缺失的 roster 或不在 roster 中的 sender；
+                # 公开解码接口接收 sender rank 或 None。
                 if roster_ref is None or roster_ref == "roster_empty":
                     rank = None
                 else:
@@ -132,7 +132,7 @@ class VectorTests(unittest.TestCase):
                 self.assertFalse(expected["accepted"])
                 self.assertIsNone(parsed)
                 self.assertTrue(expected.get("text_unchanged", True))
-                # The public decoder never mutates the input text.
+                # 公开解码接口从不修改输入文本。
                 self.assertIsInstance(vector["message"], str)
 
 

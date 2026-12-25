@@ -32,10 +32,10 @@ class RosterTests(unittest.TestCase):
         right = Roster(["2", "5", "9", "12"])
         self.assertEqual(left.rank_of("5"), 1)
         self.assertEqual(right.rank_of("5"), 1)
-        # Adding a larger ID does not shift earlier ranks.
+        # 追加更大的 ID 不改变先前 rank。
         self.assertEqual(left.rank_of("9"), 2)
         self.assertEqual(right.rank_of("9"), 2)
-        # Adding a smaller ID does shift.
+        # 追加更小的 ID 会移位。
         self.assertNotEqual(left.rank_of("9"), Roster(["1", "2", "5", "9"]).rank_of("9"))
 
 

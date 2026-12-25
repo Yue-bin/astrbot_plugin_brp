@@ -87,7 +87,6 @@ if __name__ == "__main__":
 
 
 import json
-import os
 import tempfile
 from pathlib import Path
 
@@ -129,12 +128,12 @@ class KnownBotStoreTests(unittest.TestCase):
             path.write_text('{"known_bots": ["1", "2"]}', encoding="utf-8")
             store = KnownBotStore(path)
             self.assertEqual(store.list(), ["1", "2"])
-            # Rewrite with a different length so even coarse mtime cannot hide it.
+            # 用不同长度重写，避免粗粒度 mtime 掩盖变化。
             path.write_text('{"known_bots": ["3"]}', encoding="utf-8")
             self.assertTrue(store.reload_if_changed())
             self.assertEqual(store.list(), ["3"])
             self.assertFalse(store.is_known("2"))
-            # Same content+stat: no redundant reload.
+            # 内容与 stat 相同：不重复重载。
             self.assertFalse(store.reload_if_changed())
 
     def test_accepts_top_level_array_and_integers_but_writes_object(self):
@@ -173,7 +172,7 @@ class KnownBotStoreTests(unittest.TestCase):
             self.assertIsNotNone(store.backup_path)
             self.assertTrue(store.backup_path.exists())
             self.assertEqual(store.backup_path.read_text(encoding="utf-8"), "{broken json")
-            # Original remains untouched until a successful save.
+            # 成功保存前，原文件保持不变。
             self.assertEqual(path.read_text(encoding="utf-8"), "{broken json")
             self.assertTrue(store.add("7"))
             self.assertTrue(store.save())
